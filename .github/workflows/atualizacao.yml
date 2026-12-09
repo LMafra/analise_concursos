@@ -37,8 +37,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download $env:DE --repo $env:GITHUB_REPOSITORY --pattern '*-windows-x64-setup.exe' --dir antigo
+          # A release também traz a cópia concurso-analise-*; o teste instala o gabarito-vivo.
+          gh release download $env:DE --repo $env:GITHUB_REPOSITORY --pattern 'gabarito-vivo-*-windows-x64-setup.exe' --dir antigo
+          if ($LASTEXITCODE -ne 0 -or -not (Get-ChildItem antigo\*.exe -ErrorAction SilentlyContinue)) {
+            gh release download $env:DE --repo $env:GITHUB_REPOSITORY --pattern '*-windows-x64-setup.exe' --dir antigo
+            if ($LASTEXITCODE -ne 0) { throw "download do setup saiu com $LASTEXITCODE" }
+          }
           $setup = Get-ChildItem antigo\*.exe | Select-Object -First 1
+          if (-not $setup) { throw 'não achei o setup da versão de partida' }
           $instalacao = Start-Process $setup.FullName -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER'
           if ($instalacao.ExitCode -ne 0) { throw "setup antigo saiu com $($instalacao.ExitCode)" }
 
@@ -102,7 +108,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p ~/Aplicativos
-          gh release download "$DE" --repo "$GITHUB_REPOSITORY" --pattern '*-linux-x86_64.AppImage' --dir ~/Aplicativos
+          # A release também traz a cópia concurso-analise-*; um mv com dois arquivos falha.
+          if ! gh release download "$DE" --repo "$GITHUB_REPOSITORY" \
+              --pattern 'gabarito-vivo-*-linux-x86_64.AppImage' --dir ~/Aplicativos; then
+            gh release download "$DE" --repo "$GITHUB_REPOSITORY" \
+              --pattern '*-linux-x86_64.AppImage' --dir ~/Aplicativos
+          fi
+          achados="$(find ~/Aplicativos -name '*.AppImage' | wc -l)"
+          if [ "$achados" -ne 1 ]; then
+            echo "esperava um AppImage, achei $achados" >&2
+            find ~/Aplicativos -name '*.AppImage' >&2
+            exit 1
+          fi
           mv ~/Aplicativos/*.AppImage ~/Aplicativos/gabarito-vivo.AppImage
           chmod +x ~/Aplicativos/gabarito-vivo.AppImage
 
