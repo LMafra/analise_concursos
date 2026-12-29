@@ -996,7 +996,7 @@ Artefatos da release a partir da fase 6: os da fase 5, mais `atualizacao.json`, 
 
 ## Fase 7: estudar com o open-notebook
 
-**Pacote de estudo.** Uma release própria por versão, tag `estudo-v<versao>`, com `<versao> = <open-notebook>-<revisao>` (ex.: `estudo-v1.15.1-1`). Anexos: `estudo-<versao>-windows-x64.zip`, `estudo-<versao>-linux-x86_64.tar.xz`, `estudo.json` e `estudo.json.sig` (Ed25519 sobre os bytes exatos, com as mesmas `atualizador.CHAVES_PUBLICAS`). Montado por `empacotamento/estudo/montar.py` a partir de `empacotamento/estudo/versao.toml`. `scripts/smoke.py estudo <pacote> [comando]` confere um pacote de ponta a ponta (instalação do arquivo, PDF com uma página escaneada enviado, pergunta com trecho e página, sem o aviso de open-notebook fora); roda no `estudo.yml` e, com o executável, no gate de máquina limpa do `release.yml`.
+**Pacote de estudo.** Uma release própria por versão, tag `estudo-v<versao>`, com `<versao> = <open-notebook>-<revisao>` (ex.: `estudo-v1.15.1-1`). Anexos: `estudo-<versao>-windows-x64.zip`, `estudo-<versao>-linux-x86_64.tar.xz`, `estudo.json` e `estudo.json.sig` (Ed25519 sobre os bytes exatos, com as mesmas `atualizador.CHAVES_PUBLICAS`). Montado por `empacotamento/estudo/montar.py` a partir de `empacotamento/estudo/versao.toml`. `scripts/smoke.py estudo <pacote> [comando]` confere um pacote de ponta a ponta (instalação do arquivo, PDF com uma página escaneada enviado, pergunta com trecho e página, sem o aviso de open-notebook fora); roda no `estudo.yml` e, com o executável, no gate de máquina limpa do `release.yml`. Se a release já existe e o `versao.toml` do `main` ficou para trás, o `estudo.yml` só abre o PR que atualiza o arquivo.
 
 ```json
 {

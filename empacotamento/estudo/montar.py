@@ -31,6 +31,7 @@ import tempfile
 import tomllib
 import urllib.request
 import zipfile
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -275,6 +276,31 @@ def gerar_manifesto(pasta: Path, config: dict | None = None, hoje: str | None = 
     return destino
 
 
+@dataclass(frozen=True)
+class PlanoEstudo:
+    tag: str
+    montar: bool
+    publicar: bool
+    sincronizar_toml: bool
+
+
+def plano_do_workflow(
+    *,
+    tag_nova: str,
+    despacho: bool,
+    publicar_despacho: bool,
+    release_ja_existe: bool,
+) -> PlanoEstudo:
+    """O que o `estudo.yml` faz: montar, publicar e abrir o PR do `versao.toml`."""
+    if tag_nova and release_ja_existe:
+        return PlanoEstudo(tag_nova, montar=False, publicar=False, sincronizar_toml=True)
+    if tag_nova:
+        return PlanoEstudo(tag_nova, montar=True, publicar=True, sincronizar_toml=True)
+    if despacho:
+        return PlanoEstudo('', montar=True, publicar=publicar_despacho, sincronizar_toml=False)
+    return PlanoEstudo('', montar=False, publicar=False, sincronizar_toml=False)
+
+
 def tag_upstream_nova(config: dict, tags: list[str]) -> str | None:
     """A tag estável mais nova do upstream, se for diferente da do `versao.toml`."""
     from packaging.version import InvalidVersion, Version
@@ -336,6 +362,11 @@ def main(argv: list[str] | None = None) -> int:
     comandos.add_parser('upstream')
     comandos.add_parser('atualizar').add_argument('tag')
     comandos.add_parser('versao')
+    p_plano = comandos.add_parser('plano')
+    p_plano.add_argument('--tag', default='')
+    p_plano.add_argument('--despacho', action='store_true')
+    p_plano.add_argument('--publicar', action='store_true')
+    p_plano.add_argument('--release-existe', action='store_true')
     args = parser.parse_args(argv)
     if args.comando == 'montar':
         print(f'gravado: {montar(args.sistema, args.saida, args.completo)}')  # noqa: T201
@@ -351,6 +382,17 @@ def main(argv: list[str] | None = None) -> int:
             trocar_upstream(VERSAO.read_text(encoding='utf-8'), args.tag, commit), encoding='utf-8'
         )
         print(f'{args.tag} ({commit})')  # noqa: T201
+    elif args.comando == 'plano':
+        plano = plano_do_workflow(
+            tag_nova=args.tag,
+            despacho=args.despacho,
+            publicar_despacho=args.publicar,
+            release_ja_existe=args.release_existe,
+        )
+        print(f'tag={plano.tag}')  # noqa: T201
+        print(f'montar={"true" if plano.montar else "false"}')  # noqa: T201
+        print(f'publicar={"true" if plano.publicar else "false"}')  # noqa: T201
+        print(f'sincronizar={"true" if plano.sincronizar_toml else "false"}')  # noqa: T201
     else:
         print(versao_do_pacote(ler_versao()))  # noqa: T201
     return 0

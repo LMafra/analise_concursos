@@ -74,6 +74,70 @@ def test_tag_nova_do_upstream_ignora_pre_release_e_a_atual(montar):
     assert montar.tag_upstream_nova(config, ['v1.16.0', 'v1.15.2', 'lixo']) == 'v1.16.0'
 
 
+def test_plano_nao_remonta_quando_a_release_do_pacote_ja_existe(montar):
+    plano = montar.plano_do_workflow(
+        tag_nova='v1.16.0',
+        despacho=False,
+        publicar_despacho=False,
+        release_ja_existe=True,
+    )
+
+    assert plano.montar is False
+    assert plano.publicar is False
+    assert plano.sincronizar_toml is True
+    assert plano.tag == 'v1.16.0'
+
+
+def test_plano_monta_e_publica_quando_o_upstream_e_novo(montar):
+    plano = montar.plano_do_workflow(
+        tag_nova='v1.16.0',
+        despacho=False,
+        publicar_despacho=False,
+        release_ja_existe=False,
+    )
+
+    assert plano.montar is True
+    assert plano.publicar is True
+    assert plano.sincronizar_toml is True
+
+
+def test_plano_no_despacho_monta_e_so_publica_se_pedido(montar):
+    so_montar = montar.plano_do_workflow(
+        tag_nova='', despacho=True, publicar_despacho=False, release_ja_existe=False
+    )
+    publicar = montar.plano_do_workflow(
+        tag_nova='', despacho=True, publicar_despacho=True, release_ja_existe=False
+    )
+
+    assert so_montar.montar is True and so_montar.publicar is False
+    assert publicar.montar is True and publicar.publicar is True
+    assert so_montar.sincronizar_toml is False
+
+
+def test_plano_agendado_sem_tag_nova_nao_faz_nada(montar):
+    plano = montar.plano_do_workflow(
+        tag_nova='', despacho=False, publicar_despacho=False, release_ja_existe=False
+    )
+
+    assert plano == montar.PlanoEstudo('', montar=False, publicar=False, sincronizar_toml=False)
+
+
+def test_plano_cli_imprime_as_saidas_do_workflow(montar, capsys):
+    codigo = montar.main(['plano', '--tag', 'v1.16.0', '--release-existe'])
+
+    assert codigo == 0
+    assert capsys.readouterr().out == ('tag=v1.16.0\nmontar=false\npublicar=false\nsincronizar=true\n')
+
+
+def test_workflow_estudo_usa_o_plano_e_nao_recria_release():
+    texto = (RAIZ / '.github' / 'workflows' / 'estudo.yml').read_text(encoding='utf-8')
+
+    assert 'montar.py plano' in texto
+    assert 'gh release view' in texto
+    assert 'gh issue list' in texto
+    assert 'não passou nos testes' not in texto
+
+
 def test_trocar_upstream_volta_a_revisao_para_1(montar):
     texto = 'revisao = 3\napp_minimo = "0.7.0"\n\n[open_notebook]\ntag = "v1.15.1"\ncommit = "abc"\n\n[python]\nversao = "3.12"\n'
 
