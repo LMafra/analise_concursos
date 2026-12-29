@@ -6,8 +6,8 @@ revisao = 1
 app_minimo = "0.7.0b1"
 
 [open_notebook]
-tag = "v1.15.1"
-commit = "5e285b7a2e435895c4ee99ad7e4b8d2af64c3239"
+tag = "v1.16.0"
+commit = "556f25b4ee6b84352105ab22d2cef45077a442db"
 # Pacotes que o open-notebook declara mas que o uso pelo app não precisa (Node do pytubefix e
 # ffmpeg dos podcasts). Se os testes de contrato quebrarem sem eles, monte com --completo.
 excluir = ["nodejs-wheel-binaries", "imageio-ffmpeg"]

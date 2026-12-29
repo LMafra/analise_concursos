@@ -2,6 +2,7 @@
 # Por dia, procura uma release nova do open-notebook; se houver (ou se rodado à mão), monta nos dois
 # sistemas, roda os testes de contrato e o smoke, e só então publica a release `estudo-v<versao>` com o
 # `estudo.json` assinado. Qualquer falha numa execução agendada abre uma issue; o pacote anterior fica.
+# Se a release já existe e o versao.toml do main ainda aponta para a tag antiga, só abre o PR.
 name: estudo
 
 on:
@@ -27,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       montar: ${{ steps.upstream.outputs.montar }}
+      publicar: ${{ steps.upstream.outputs.publicar }}
+      sincronizar: ${{ steps.upstream.outputs.sincronizar }}
       tag: ${{ steps.upstream.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
@@ -38,19 +41,23 @@ jobs:
         id: upstream
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           uv sync --frozen --no-dev --no-install-project
           tag=$(uv run --no-sync python empacotamento/estudo/montar.py upstream)
           if [ -n "$tag" ]; then
             uv run --no-sync python empacotamento/estudo/montar.py atualizar "$tag"
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [ -n "$tag" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            echo "montar=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "montar=false" >> "$GITHUB_OUTPUT"
+          versao=$(uv run --no-sync python empacotamento/estudo/montar.py versao)
+          extra=()
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then extra+=(--despacho); fi
+          if [ "${{ inputs.publicar }}" = true ]; then extra+=(--publicar); fi
+          if gh release view "estudo-v$versao" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            extra+=(--release-existe)
           fi
-          echo "Upstream: ${tag:-sem release nova}" >> "$GITHUB_STEP_SUMMARY"
+          uv run --no-sync python empacotamento/estudo/montar.py plano --tag "$tag" "${extra[@]}" \
+            | tee -a "$GITHUB_OUTPUT"
+          echo "Upstream: ${tag:-sem release nova}; pacote estudo-v$versao" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: versao
@@ -103,7 +110,7 @@ jobs:
 
   publicar:
     needs: [detectar, montar]
-    if: needs.detectar.outputs.tag != '' || inputs.publicar
+    if: needs.detectar.outputs.publicar == 'true'
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -136,6 +143,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           versao=$(uv run --no-sync python empacotamento/estudo/montar.py versao)
+          if gh release view "estudo-v$versao" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release estudo-v$versao já publicada" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           canal=$(python3 -c "import json; print(json.load(open('dist/estudo/estudo.json'))['canal'])")
           previa=$([ "$canal" = beta ] && echo --prerelease || echo)
           gh release create "estudo-v$versao" $previa --latest=false \
@@ -148,17 +159,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.detectar.outputs.tag }}
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git switch -c "estudo/open-notebook-$TAG"
-          git add empacotamento/estudo/versao.toml
-          git commit -m "chore(estudo): open-notebook $TAG"
-          git push origin HEAD
-          gh pr create --fill --title "chore(estudo): open-notebook $TAG"
+        run: bash empacotamento/estudo/abrir_pr_versao.sh "$TAG"
+
+  sincronizar:
+    needs: detectar
+    if: needs.detectar.outputs.sincronizar == 'true' && needs.detectar.outputs.montar != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: versao
+          path: empacotamento/estudo
+      - name: PR com o versao.toml novo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detectar.outputs.tag }}
+        run: bash empacotamento/estudo/abrir_pr_versao.sh "$TAG"
 
   falha:
-    needs: [detectar, montar, publicar]
+    needs: [detectar, montar, publicar, sincronizar]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
@@ -169,6 +192,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.detectar.outputs.tag }}
         run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "Pacote de estudo: open-notebook ${TAG:-atual} não passou nos testes" \
-            --body "O workflow estudo.yml falhou: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. O pacote anterior continua publicado."
+          titulo="Pacote de estudo: o workflow estudo.yml falhou (${TAG:-atual})"
+          corpo="O workflow estudo.yml falhou: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. O pacote anterior continua publicado."
+          existente=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title \
+            | TITULO="$titulo" python3 -c 'import json,os,sys; t=os.environ["TITULO"]; print(next((str(i["number"]) for i in json.load(sys.stdin) if i["title"]==t), ""))')
+          if [ -n "$existente" ]; then
+            gh issue comment "$existente" --repo "$GITHUB_REPOSITORY" --body "$corpo"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$titulo" --body "$corpo"
+          fi

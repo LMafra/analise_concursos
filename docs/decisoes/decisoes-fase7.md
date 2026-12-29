@@ -17,7 +17,7 @@ Registro curto das escolhas da fase 7 (estudar com o open-notebook, dicionário 
 
 ## 3. Acompanhar cada release do open-notebook
 
-- **Decisão:** o workflow `estudo.yml` roda por dia. Uma release nova do upstream é montada, passa pelos testes de contrato do nosso cliente e pelo smoke nos dois sistemas e, se tudo passar, é publicada sozinha. Se algo falhar, o pacote anterior continua e uma issue é aberta com o relatório.
+- **Decisão:** o workflow `estudo.yml` roda por dia. Uma release nova do upstream é montada, passa pelos testes de contrato do nosso cliente e pelo smoke nos dois sistemas e, se tudo passar, é publicada sozinha. Se a release `estudo-v*` já existe e o `versao.toml` do `main` ainda aponta para a tag antiga, o workflow não remonta nem republica: só abre o PR que atualiza o `versao.toml`. Se algo falhar, o pacote anterior continua e uma issue é aberta com o relatório; a mesma falha no dia seguinte comenta a issue aberta, sem abrir outra.
 - **Na máquina do usuário:** o mesmo canal e as mesmas regras do atualizador (consulta só no clique, no `upgrade` ou com `verificar_ao_abrir`; instalação só depois de confirmar). Antes da primeira partida da versão nova, backup verificado da pasta do banco; se a partida falhar, volta ao pacote anterior. Ficam os 2 backups mais recentes.
 - **Risco aceito:** a API do open-notebook muda em versões menores; o teste de contrato é a defesa.
 
