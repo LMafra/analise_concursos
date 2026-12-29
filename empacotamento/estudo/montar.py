@@ -86,6 +86,21 @@ def comando_export(config: dict, completo: bool, destino: Path) -> list[str]:
     return comando
 
 
+def comando_pip_install(python: Path, *pacotes: str) -> list[str]:
+    """Instala no Python do pacote, sem herdar constraints do `pyproject.toml` do app."""
+    return [
+        'uv',
+        'pip',
+        'install',
+        '--no-config',
+        '--python',
+        str(python),
+        '--break-system-packages',
+        '--compile-bytecode',
+        *pacotes,
+    ]
+
+
 def _baixar(url: str, destino: Path, sha256: str | None = None) -> Path:
     destino.parent.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(url, timeout=120) as resposta, destino.open('wb') as arquivo:
@@ -146,39 +161,13 @@ def montar(sistema: str, saida: Path, completo: bool = False, config: dict | Non
     requisitos = temporaria / 'requisitos.txt'
     subprocess.run(comando_export(config, completo, requisitos), cwd=origem, check=True)
     python = python_do_pacote(raiz, sistema)
-    subprocess.run(
-        [
-            *(
-                'uv',
-                'pip',
-                'install',
-                '--python',
-                str(python),
-                '--break-system-packages',
-                '--compile-bytecode',
-            ),
-            *('--no-deps', '-r', str(requisitos)),
-        ],
-        check=True,
-    )
+    subprocess.run(comando_pip_install(python, '--no-deps', '-r', str(requisitos)), check=True)
     emb = config['embeddings']
     travados = requisitos.read_text(encoding='utf-8').lower()
     extras = [f'onnxruntime=={emb["onnxruntime"]}']
     if 'tokenizers==' not in travados:
         extras.append(f'tokenizers=={emb["tokenizers"]}')
-    subprocess.run(
-        [
-            'uv',
-            'pip',
-            'install',
-            '--python',
-            str(python),
-            '--break-system-packages',
-            '--compile-bytecode',
-            *extras,
-        ],
-        check=True,
-    )
+    subprocess.run(comando_pip_install(python, *extras), check=True)
     escrever_substitutos(python)
     for nome in REMOVER_DO_CODIGO:
         shutil.rmtree(origem / nome, ignore_errors=True)
