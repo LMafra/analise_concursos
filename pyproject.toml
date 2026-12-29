@@ -39,7 +39,7 @@ pci = [
     "mcp>=2.3",
 ]
 gui = [
-    "nicegui[native]>=4,<5",
+    "nicegui[native]>=4.2,<5",
 ]
 
 [project.scripts]
@@ -52,6 +52,11 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "concursos"
+
+[tool.uv]
+constraint-dependencies = [
+    "docutils>=0.23.2",
+]
 
 [dependency-groups]
 analise = [
