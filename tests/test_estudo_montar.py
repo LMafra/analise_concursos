@@ -1,4 +1,6 @@
 import importlib.util
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -33,6 +35,19 @@ def test_nome_do_cache_do_tiktoken_e_o_sha1_da_url(montar):
     url = 'https://openaipublic.blob.core.windows.net/encodings/o200k_base.tiktoken'
 
     assert montar.nome_cache_tiktoken(url) == 'fb374d419588a4632f3f557e76b4b70aebbca790'
+
+
+def test_pip_do_estudo_aceita_docutils_travado_pelo_open_notebook(montar, tmp_path):
+    """O constraint do app (`docutils>=0.23.2`) não pode vazar para o Python isolado do pacote."""
+    alvo = tmp_path / 'venv'
+    subprocess.run([sys.executable, '-m', 'venv', str(alvo)], check=True)
+    python = alvo / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
+
+    subprocess.run(
+        montar.comando_pip_install(python, 'docutils==0.22.4'),
+        cwd=RAIZ,
+        check=True,
+    )
 
 
 def test_export_exclui_node_e_ffmpeg_salvo_completo(montar, tmp_path):
